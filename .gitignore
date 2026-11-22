@@ -5,6 +5,8 @@
 node_modules/
 
 /server/node_modules
+/admin/node_modules
+/admin/dist
 
 # Expo local files
 .expo/
@@ -12,7 +14,10 @@ node_modules/
 # Environment variables
 .env
 /server/.env*
+/admin/.env*
 !.env.example
+!/server/.env.example
+!/admin/.env.example
 
 # Uploaded listing images
 /server/uploads

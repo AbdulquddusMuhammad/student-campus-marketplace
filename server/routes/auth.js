@@ -111,12 +111,26 @@ router.post('/login', async (req, res) => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    const result = await pool.query(
-      `SELECT id, name, email, phone, password_hash, created_at
-       FROM users
-       WHERE email = $1`,
-      [normalizedEmail],
-    );
+    let result;
+    try {
+      result = await pool.query(
+        `SELECT id, name, email, phone, role, is_suspended, password_hash, created_at
+         FROM users
+         WHERE email = $1`,
+        [normalizedEmail],
+      );
+    } catch (queryError) {
+      if (queryError && queryError.code === '42703') {
+        result = await pool.query(
+          `SELECT id, name, email, phone, password_hash, created_at
+           FROM users
+           WHERE email = $1`,
+          [normalizedEmail],
+        );
+      } else {
+        throw queryError;
+      }
+    }
 
     if (result.rows.length === 0) {
       return res.status(401).json({
@@ -125,6 +139,12 @@ router.post('/login', async (req, res) => {
     }
 
     const user = result.rows[0];
+
+    if (user.is_suspended) {
+      return res.status(403).json({
+        message: 'This account has been suspended. Please contact support.',
+      });
+    }
 
     if (!user.password_hash) {
       return res.status(401).json({
@@ -189,12 +209,26 @@ router.post('/refresh', async (req, res) => {
       });
     }
 
-    const result = await pool.query(
-      `SELECT id, name, email, phone, created_at
-       FROM users
-       WHERE id = $1`,
-      [decoded.userId],
-    );
+    let result;
+    try {
+      result = await pool.query(
+        `SELECT id, name, email, phone, role, is_suspended, created_at
+         FROM users
+         WHERE id = $1`,
+        [decoded.userId],
+      );
+    } catch (queryError) {
+      if (queryError && queryError.code === '42703') {
+        result = await pool.query(
+          `SELECT id, name, email, phone, created_at
+           FROM users
+           WHERE id = $1`,
+          [decoded.userId],
+        );
+      } else {
+        throw queryError;
+      }
+    }
 
     if (result.rows.length === 0) {
       return res.status(401).json({
@@ -203,6 +237,12 @@ router.post('/refresh', async (req, res) => {
     }
 
     const user = result.rows[0];
+
+    if (user.is_suspended) {
+      return res.status(403).json({
+        message: 'This account has been suspended. Please contact support.',
+      });
+    }
 
     const accessToken = createAccessToken(user.id);
     const newRefreshToken = createRefreshToken(user.id);
