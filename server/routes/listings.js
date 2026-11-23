@@ -13,11 +13,14 @@ cloudinary.config({
   api_secret: process.env.CLOUDINARY_API_SECRET,
 });
 
+const MIN_LISTING_IMAGES = 2;
+const MAX_LISTING_IMAGES = 3;
+
 const upload = multer({
   storage: multer.memoryStorage(),
 
   limits: {
-    files: 5,
+    files: MAX_LISTING_IMAGES,
     fileSize: 5 * 1024 * 1024,
   },
 
@@ -220,6 +223,22 @@ router.post(
         });
       }
 
+      const imageCountResult = await pool.query(
+        `
+          SELECT COUNT(*)::int AS count
+          FROM listing_images
+          WHERE listing_id = $1
+        `,
+        [listingId],
+      );
+
+      if (imageCountResult.rows[0].count >= MAX_LISTING_IMAGES) {
+        return res.status(400).json({
+          status: "error",
+          message: `You can upload a maximum of ${MAX_LISTING_IMAGES} images per listing`,
+        });
+      }
+
       cloudinaryImage = await uploadImageToCloudinary(req.file);
 
       const imageResult = await pool.query(
@@ -264,6 +283,7 @@ router.post("/create", requireAuth, async (req, res) => {
       category,
       condition,
       pickupLocation,
+      imageCount,
     } = req.body;
 
     if (
@@ -279,6 +299,20 @@ router.post("/create", requireAuth, async (req, res) => {
         status: "error",
         message: "All listing fields are required",
       });
+    }
+
+    if (imageCount !== undefined) {
+      const parsedImageCount = Number(imageCount);
+      if (
+        !Number.isInteger(parsedImageCount) ||
+        parsedImageCount < MIN_LISTING_IMAGES ||
+        parsedImageCount > MAX_LISTING_IMAGES
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: `Please upload between ${MIN_LISTING_IMAGES} and ${MAX_LISTING_IMAGES} images`,
+        });
+      }
     }
 
     const result = await pool.query(
@@ -323,7 +357,11 @@ router.post("/create", requireAuth, async (req, res) => {
   }
 });
 
-router.post("/", requireAuth, upload.array("images", 5), async (req, res) => {
+router.post(
+  "/",
+  requireAuth,
+  upload.array("images", MAX_LISTING_IMAGES),
+  async (req, res) => {
   let client;
   const uploadedImages = [];
   let transactionStarted = false;
@@ -356,10 +394,17 @@ router.post("/", requireAuth, upload.array("images", 5), async (req, res) => {
       });
     }
 
-    if (!req.files || req.files.length === 0) {
+    if (!req.files || req.files.length < MIN_LISTING_IMAGES) {
       return res.status(400).json({
         status: "error",
-        message: "At least one image is required",
+        message: `Please upload at least ${MIN_LISTING_IMAGES} images (maximum ${MAX_LISTING_IMAGES})`,
+      });
+    }
+
+    if (req.files.length > MAX_LISTING_IMAGES) {
+      return res.status(400).json({
+        status: "error",
+        message: `You can upload a maximum of ${MAX_LISTING_IMAGES} images per listing`,
       });
     }
 
@@ -449,6 +494,16 @@ router.post("/", requireAuth, upload.array("images", 5), async (req, res) => {
 
 router.use((error, req, res, next) => {
   if (error instanceof multer.MulterError) {
+    if (
+      error.code === "LIMIT_FILE_COUNT" ||
+      error.code === "LIMIT_UNEXPECTED_FILE"
+    ) {
+      return res.status(400).json({
+        status: "error",
+        message: `You can upload a maximum of ${MAX_LISTING_IMAGES} images per listing`,
+      });
+    }
+
     return res.status(400).json({
       status: "error",
       message: error.message,

@@ -502,7 +502,11 @@ router.get('/listings', async (req, res) => {
           JSON_AGG(
             listing_images.image_url
             ORDER BY listing_images.id
-          ) FILTER (WHERE listing_images.id IS NOT NULL),
+          ) FILTER (
+            WHERE listing_images.id IS NOT NULL
+              AND listing_images.image_url IS NOT NULL
+              AND TRIM(listing_images.image_url) <> ''
+          ),
           '[]'
         ) AS images
       FROM listings

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
   Eye,
+  Images,
   Loader2,
   MapPin,
   Search,
-  ShoppingBag,
   Trash2,
   X,
 } from 'lucide-react';
+import { ListingImage } from '../components/ListingImage';
 import { Pagination } from '../components/Pagination';
 import { adminApi } from '../lib/api';
 import {
@@ -39,9 +43,17 @@ export function ListingsPage() {
   const [error, setError] = useState('');
 
   const [inspecting, setInspecting] = useState<AdminListing | null>(null);
+  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [deleting, setDeleting] = useState<AdminListing | null>(null);
   const [deleteReason, setDeleteReason] = useState('');
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  function openInspector(listing: AdminListing, photoIndex = 0) {
+    setInspecting(listing);
+    setActivePhotoIndex(
+      Math.max(0, Math.min(photoIndex, Math.max(0, listing.images.length - 1))),
+    );
+  }
 
   useEffect(() => {
     adminApi
@@ -192,7 +204,7 @@ export function ListingsPage() {
                 </tr>
               ) : (
                 listings.map((listing) => {
-                  const thumb = resolveImageUrl(listing.images[0]);
+                  const visiblePhotos = listing.images.slice(0, 3);
                   return (
                     <tr
                       key={listing.id}
@@ -200,23 +212,44 @@ export function ListingsPage() {
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-3">
-                          {thumb ? (
-                            <img
-                              src={thumb}
-                              alt={listing.title}
-                              className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 object-cover"
-                            />
-                          ) : (
-                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
-                              <ShoppingBag className="h-5 w-5" />
-                            </div>
-                          )}
+                          <div className="flex shrink-0 items-center gap-1">
+                            {visiblePhotos.length > 0 ? (
+                              visiblePhotos.map((photoUrl, idx) => (
+                                <button
+                                  key={`${listing.id}-photo-${idx}`}
+                                  type="button"
+                                  onClick={() => openInspector(listing, idx)}
+                                  title={`Inspect photo ${idx + 1} of ${listing.images.length}`}
+                                  className="group relative overflow-hidden rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                                >
+                                  <ListingImage
+                                    src={photoUrl}
+                                    alt={`${listing.title} photo ${idx + 1}`}
+                                    className="h-11 w-11 object-cover transition-transform group-hover:scale-105"
+                                    fallbackClassName="h-11 w-11 rounded-lg border-0"
+                                  />
+                                </button>
+                              ))
+                            ) : (
+                              <ListingImage
+                                src={null}
+                                alt={listing.title}
+                                fallbackClassName="h-11 w-11 rounded-xl"
+                              />
+                            )}
+                          </div>
                           <div className="min-w-0 max-w-xs">
                             <div className="truncate font-semibold text-slate-900">
                               {listing.title}
                             </div>
-                            <div className="truncate text-xs text-slate-500">
-                              #{listing.id} &middot; {listing.pickup_location}
+                            <div className="flex items-center gap-2 truncate text-xs text-slate-500">
+                              <span>
+                                #{listing.id} &middot; {listing.pickup_location}
+                              </span>
+                              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                <Images className="h-3 w-3" />
+                                {listing.images.length}
+                              </span>
                             </div>
                           </div>
                         </div>
@@ -253,7 +286,7 @@ export function ListingsPage() {
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setInspecting(listing)}
+                            onClick={() => openInspector(listing, 0)}
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
                           >
                             <Eye className="h-3.5 w-3.5" />
@@ -307,27 +340,97 @@ export function ListingsPage() {
             </div>
 
             <div className="space-y-5 p-6">
-              {inspecting.images.length > 0 && (
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {inspecting.images.map((url, idx) => {
-                    const resolved = resolveImageUrl(url);
-                    if (!resolved) return null;
-                    return (
+              {inspecting.images.length > 0 ? (
+                <div className="space-y-3">
+                  <div className="relative flex h-72 w-full items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+                    <ListingImage
+                      src={inspecting.images[activePhotoIndex]}
+                      alt={`${inspecting.title} photo ${activePhotoIndex + 1}`}
+                      className="h-full w-full object-contain"
+                      fallbackClassName="h-full w-full rounded-none border-0"
+                      iconClassName="h-8 w-8"
+                    />
+
+                    {inspecting.images.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActivePhotoIndex((prev) =>
+                              prev === 0
+                                ? inspecting.images.length - 1
+                                : prev - 1,
+                            )
+                          }
+                          aria-label="Previous photo"
+                          className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 text-slate-800 shadow-sm transition-colors hover:bg-white"
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActivePhotoIndex((prev) =>
+                              prev === inspecting.images.length - 1
+                                ? 0
+                                : prev + 1,
+                            )
+                          }
+                          aria-label="Next photo"
+                          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 text-slate-800 shadow-sm transition-colors hover:bg-white"
+                        >
+                          <ChevronRight className="h-4 w-4" />
+                        </button>
+                      </>
+                    )}
+
+                    <div className="absolute bottom-3 left-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-xs font-medium text-white">
+                      Photo {activePhotoIndex + 1} of {inspecting.images.length}
+                    </div>
+
+                    {resolveImageUrl(inspecting.images[activePhotoIndex]) && (
                       <a
-                        key={`${url}-${idx}`}
-                        href={resolved}
+                        href={
+                          resolveImageUrl(inspecting.images[activePhotoIndex])!
+                        }
                         target="_blank"
                         rel="noreferrer"
-                        className="overflow-hidden rounded-xl border border-slate-200"
+                        className="absolute bottom-3 right-3 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-medium text-slate-800 shadow-sm hover:bg-white"
                       >
-                        <img
-                          src={resolved}
-                          alt={`${inspecting.title} photo ${idx + 1}`}
-                          className="h-36 w-full object-cover transition-transform hover:scale-105"
-                        />
+                        Full size
+                        <ExternalLink className="h-3 w-3" />
                       </a>
-                    );
-                  })}
+                    )}
+                  </div>
+
+                  {inspecting.images.length > 1 && (
+                    <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                      {inspecting.images.map((url, idx) => (
+                        <button
+                          key={`${url}-${idx}`}
+                          type="button"
+                          onClick={() => setActivePhotoIndex(idx)}
+                          className={`overflow-hidden rounded-xl border-2 transition-all ${
+                            idx === activePhotoIndex
+                              ? 'border-slate-900 ring-2 ring-slate-900/15'
+                              : 'border-slate-200 opacity-75 hover:opacity-100'
+                          }`}
+                        >
+                          <ListingImage
+                            src={url}
+                            alt={`${inspecting.title} thumbnail ${idx + 1}`}
+                            className="h-16 w-16 object-cover"
+                            fallbackClassName="h-16 w-16 rounded-lg border-0"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex h-36 flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 text-sm text-slate-500">
+                  <Images className="mb-1.5 h-6 w-6 text-slate-400" />
+                  No photos uploaded for this listing.
                 </div>
               )}
 

@@ -34,11 +34,24 @@ export function formatDateTime(iso: string): string {
 
 export function resolveImageUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (url.startsWith('http://') || url.startsWith('https://')) {
-    return url;
-  }
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
   const base = getApiBase();
-  return `${base}${url.startsWith('/') ? '' : '/'}${url}`;
+
+  // Rewrite Android emulator or local loopback upload URLs so the browser can load them
+  const localUploadsMatch = trimmed.match(
+    /^https?:\/\/(?:10\.0\.2\.2|localhost|127\.0\.0\.1)(?::\d+)?(\/uploads\/.+)$/i,
+  );
+  if (localUploadsMatch) {
+    return `${base}${localUploadsMatch[1]}`;
+  }
+
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+
+  return `${base}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
 }
 
 export function getInitials(name: string): string {

@@ -29,6 +29,8 @@ const conditions = [
 ];
 
 const API_URL = 'http://10.0.2.2:5000';
+const MIN_IMAGES = 2;
+const MAX_IMAGES = 3;
 
 export default function SellScreen() {
   const [images, setImages] = useState<string[]>([]);
@@ -40,7 +42,18 @@ export default function SellScreen() {
   const [pickupLocation, setPickupLocation] = useState('');
   const [publishing, setPublishing] = useState(false);
 
-  async function pickImages() {
+  async function pickImages(mode: 'add' | 'replace' = 'add') {
+    const remainingSlots =
+      mode === 'replace' ? MAX_IMAGES : MAX_IMAGES - images.length;
+
+    if (remainingSlots <= 0) {
+      Alert.alert(
+        'Maximum photos reached',
+        `You can upload a maximum of ${MAX_IMAGES} photos per listing. Remove one or tap "Replace all" to choose different photos.`,
+      );
+      return;
+    }
+
     const permission =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
@@ -55,18 +68,53 @@ export default function SellScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
-      selectionLimit: 5,
+      selectionLimit: remainingSlots,
       quality: 0.8,
     });
 
     if (!result.canceled) {
-      setImages(result.assets.map((asset) => asset.uri).slice(0, 5));
+      const selectedUris = result.assets.map((asset) => asset.uri);
+
+      if (mode === 'replace') {
+        if (selectedUris.length > MAX_IMAGES) {
+          Alert.alert(
+            'Photo limit',
+            `Only the first ${MAX_IMAGES} photos were selected (maximum ${MAX_IMAGES} allowed).`,
+          );
+        }
+        setImages(selectedUris.slice(0, MAX_IMAGES));
+        return;
+      }
+
+      const merged = Array.from(new Set([...images, ...selectedUris]));
+      if (merged.length > MAX_IMAGES) {
+        Alert.alert(
+          'Photo limit',
+          `You can add at most ${MAX_IMAGES} photos. Extra photos were skipped.`,
+        );
+      }
+      setImages(merged.slice(0, MAX_IMAGES));
     }
   }
 
+  function removeImage(uriToRemove: string) {
+    setImages((prev) => prev.filter((uri) => uri !== uriToRemove));
+  }
+
   async function publishListing() {
-    if (images.length === 0) {
-      Alert.alert('Add photos', 'Please add at least one photo.');
+    if (images.length < MIN_IMAGES) {
+      Alert.alert(
+        'Add more photos',
+        `Please upload at least ${MIN_IMAGES} photos of your item (maximum ${MAX_IMAGES}).`,
+      );
+      return;
+    }
+
+    if (images.length > MAX_IMAGES) {
+      Alert.alert(
+        'Too many photos',
+        `You can upload a maximum of ${MAX_IMAGES} photos per listing.`,
+      );
       return;
     }
 
@@ -131,6 +179,7 @@ export default function SellScreen() {
           category,
           condition,
           pickupLocation: pickupLocation.trim(),
+          imageCount: images.length,
         }),
       });
 
@@ -211,12 +260,26 @@ export default function SellScreen() {
 
         {/* Photos */}
         <View className="px-5 pt-4">
-          <Text className="mb-3 text-base font-semibold text-gray-900">
-            Photos
-          </Text>
+          <View className="mb-3 flex-row items-center justify-between">
+            <Text className="text-base font-semibold text-gray-900">
+              Photos ({images.length}/{MAX_IMAGES})
+            </Text>
+
+            <Text
+              className={`text-xs font-medium ${
+                images.length >= MIN_IMAGES && images.length <= MAX_IMAGES
+                  ? 'text-green-600'
+                  : 'text-amber-600'
+              }`}
+            >
+              {images.length < MIN_IMAGES
+                ? `Add at least ${MIN_IMAGES - images.length} more (min ${MIN_IMAGES}, max ${MAX_IMAGES})`
+                : `Ready (${MIN_IMAGES}–${MAX_IMAGES} photos)`}
+            </Text>
+          </View>
 
           <TouchableOpacity
-            onPress={pickImages}
+            onPress={() => pickImages(images.length >= MAX_IMAGES ? 'replace' : 'add')}
             className="min-h-40 items-center justify-center rounded-2xl border-2 border-dashed border-gray-300 bg-white p-3"
           >
             {images.length === 0 ? (
@@ -228,31 +291,46 @@ export default function SellScreen() {
                 </Text>
 
                 <Text className="mt-1 text-sm text-gray-400">
-                  Add up to 5 photos
+                  Upload {MIN_IMAGES} to {MAX_IMAGES} photos of your item
                 </Text>
               </>
             ) : (
               <View className="w-full flex-row flex-wrap justify-center">
                 {images.map((uri) => (
-                  <Image
-                    key={uri}
-                    source={{ uri }}
-                    className="m-1 h-24 w-24 rounded-xl"
-                  />
+                  <View key={uri} className="relative m-1.5">
+                    <Image
+                      source={{ uri }}
+                      className="h-24 w-24 rounded-xl"
+                    />
+                    <TouchableOpacity
+                      onPress={() => removeImage(uri)}
+                      accessibilityLabel="Remove photo"
+                      className="absolute -right-2 -top-2 h-6 w-6 items-center justify-center rounded-full bg-black/80"
+                    >
+                      <Text className="text-xs font-bold text-white">×</Text>
+                    </TouchableOpacity>
+                  </View>
                 ))}
               </View>
             )}
           </TouchableOpacity>
 
           {images.length > 0 && (
-            <TouchableOpacity
-              onPress={pickImages}
-              className="mt-3 items-center"
-            >
-              <Text className="font-semibold text-blue-600">
-                Change photos
-              </Text>
-            </TouchableOpacity>
+            <View className="mt-3 flex-row justify-center gap-6">
+              {images.length < MAX_IMAGES && (
+                <TouchableOpacity onPress={() => pickImages('add')}>
+                  <Text className="font-semibold text-blue-600">
+                    + Add more ({MAX_IMAGES - images.length} left)
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity onPress={() => pickImages('replace')}>
+                <Text className="font-semibold text-gray-600">
+                  Replace all
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
         </View>
 

@@ -10,8 +10,9 @@ import {
   ShoppingBag,
   Users,
 } from 'lucide-react';
+import { ListingImage } from '../components/ListingImage';
 import { adminApi } from '../lib/api';
-import { formatCurrency, formatDate, resolveImageUrl } from '../lib/format';
+import { formatCurrency, formatDate } from '../lib/format';
 import type { DashboardStatsResponse } from '../types';
 
 export function OverviewPage() {
@@ -293,43 +294,35 @@ export function OverviewPage() {
             {data.recentListings.length === 0 ? (
               <p className="p-5 text-sm text-slate-500">No listings yet.</p>
             ) : (
-              data.recentListings.map((item) => {
-                const thumb = resolveImageUrl(item.thumbnail_url);
-                return (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3.5 px-5 py-3.5"
-                  >
-                    {thumb ? (
-                      <img
-                        src={thumb}
-                        alt={item.title}
-                        className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
-                        <ShoppingBag className="h-5 w-5" />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium text-slate-900">
-                        {item.title}
-                      </div>
-                      <div className="truncate text-xs text-slate-500">
-                        {item.seller_name} &middot; {item.university_name}
-                      </div>
+              data.recentListings.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3.5 px-5 py-3.5"
+                >
+                  <ListingImage
+                    src={item.thumbnail_url}
+                    alt={item.title}
+                    className="h-11 w-11 shrink-0 rounded-xl border border-slate-200 object-cover"
+                    fallbackClassName="h-11 w-11 rounded-xl"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium text-slate-900">
+                      {item.title}
                     </div>
-                    <div className="text-right">
-                      <div className="text-sm font-semibold text-slate-900">
-                        {formatCurrency(item.price)}
-                      </div>
-                      <div className="text-[11px] text-slate-400">
-                        {formatDate(item.created_at)}
-                      </div>
+                    <div className="truncate text-xs text-slate-500">
+                      {item.seller_name} &middot; {item.university_name}
                     </div>
                   </div>
-                );
-              })
+                  <div className="text-right">
+                    <div className="text-sm font-semibold text-slate-900">
+                      {formatCurrency(item.price)}
+                    </div>
+                    <div className="text-[11px] text-slate-400">
+                      {formatDate(item.created_at)}
+                    </div>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </div>
